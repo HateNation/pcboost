@@ -5,3 +5,4 @@ __pycache__/
 *.py[cod]
 _tmp/
 
+_tcl_runtime/
