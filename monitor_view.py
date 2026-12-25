@@ -1,4 +1,5 @@
 from collections import deque
+import threading
 import tkinter as tk
 import customtkinter as ctk
 from theme import SURFACE, BORDER, TEXT, TEXT_DIM, ACCENT, PURPLE, FONT, mix
@@ -48,6 +49,7 @@ class LiveMonitor(ctk.CTkFrame):
     def __init__(self, parent):
         super().__init__(parent, fg_color="transparent")
         self.tick = 0
+        self.procs_busy = False
 
         self.cpu = Graph(self, "Процессор", ACCENT)
         self.cpu.pack(pady=(10, 6))
@@ -64,17 +66,35 @@ class LiveMonitor(ctk.CTkFrame):
         self.update_view()
 
     def update_view(self):
-        stats = get_system_stats(interval=None)
-        self.cpu.push(stats["cpu_percent"])
-        self.ram.push(stats["ram_percent"])
+        try:
+            stats = get_system_stats(interval=None)
+            self.cpu.push(stats["cpu_percent"])
+            self.ram.push(stats["ram_percent"])
 
-        if self.tick % 3 == 0:  # список процессов обновляем реже
+            # список процессов обновляем реже и в фоне: обход процессов занимает заметное время
+            if self.tick % 3 == 0 and not self.procs_busy:
+                self.procs_busy = True
+                threading.Thread(target=self.load_processes, daemon=True).start()
+        except Exception:
+            pass  # разовый сбой не должен останавливать обновление графиков
+        finally:
+            self.tick += 1
+            self.after(1000, self.update_view)
+
+    def load_processes(self):
+        """Выполняется в фоновом потоке."""
+        try:
             lines = [f"{p['name'][:26]:<26} {p['mem_mb']:>6.0f} МБ"
                      for p in get_top_processes(5)]
-            self.procs.configure(state="normal")
-            self.procs.delete("1.0", "end")
-            self.procs.insert("1.0", "\n".join(lines))
-            self.procs.configure(state="disabled")
+        except Exception:
+            lines = None
+        self.after(0, lambda: self.show_processes(lines))
 
-        self.tick += 1
-        self.after(1000, self.update_view)
+    def show_processes(self, lines):
+        self.procs_busy = False
+        if lines is None:
+            return
+        self.procs.configure(state="normal")
+        self.procs.delete("1.0", "end")
+        self.procs.insert("1.0", "\n".join(lines))
+        self.procs.configure(state="disabled")

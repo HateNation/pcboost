@@ -1,8 +1,8 @@
 import threading
 import customtkinter as ctk
 
-from theme import SURFACE, TEXT, TEXT_DIM, ACCENT, GOOD, WARN, BAD, FONT
-from errors import get_errors, group_errors
+from theme import SURFACE, TEXT, TEXT_DIM, GOOD, WARN, BAD, FONT
+from errors import DEFAULT_DAYS, get_errors, group_errors
 
 LEVEL_STYLE = {1: ("Критическая", BAD), 2: ("Ошибка", WARN)}
 
@@ -14,7 +14,7 @@ class ErrorsView(ctk.CTkFrame):
         super().__init__(parent, fg_color="transparent")
         self.busy = False
 
-        self.summary = ctk.CTkLabel(self, text="", wraplength=360, font=("Segoe UI", 13))
+        self.summary = ctk.CTkLabel(self, text="", wraplength=360, font=(FONT, 13))
         self.summary.pack(pady=(10, 6))
         self.btn = ctk.CTkButton(self, text="Проверить ошибки", height=36, width=240,
                                  command=self.scan)
@@ -39,6 +39,9 @@ class ErrorsView(ctk.CTkFrame):
             except RuntimeError as exc:
                 msg = str(exc)  # сохраняем текст: переменная exc исчезнет после блока except
                 self.after(0, lambda: self.fail(msg))
+            except Exception as exc:  # неожиданный сбой не должен оставить кнопку выключенной
+                msg = f"Ошибка при чтении журнала: {exc}"
+                self.after(0, lambda: self.fail(msg))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -50,19 +53,19 @@ class ErrorsView(ctk.CTkFrame):
         self.clear()
         critical = sum(1 for e in events if e["level"] == 1)
         if not events:
-            self.summary.configure(text="За 7 дней ошибок не найдено", text_color="#3ecf6e")
+            self.summary.configure(text=f"За {DEFAULT_DAYS} дней ошибок не найдено", text_color=GOOD)
         else:
             self.summary.configure(
-                text=f"Записей за 7 дней: {len(events)} (критических: {critical}). "
+                text=f"Записей за {DEFAULT_DAYS} дней: {len(events)} (критических: {critical}). "
                      f"Разных проблем: {len(groups)}",
-                text_color="white")
+                text_color=TEXT)
             for g in groups[:30]:
                 self.add_row(g)
         self.finish()
 
     def fail(self, message: str):
         self.clear()
-        self.summary.configure(text=message, text_color="#d9534f")
+        self.summary.configure(text=message, text_color=BAD)
         self.finish()
 
     def finish(self):

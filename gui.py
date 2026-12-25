@@ -9,7 +9,7 @@ from cleaner import clean_temp
 from health import calculate_score, describe
 from monitor_view import LiveMonitor
 from errors_view import ErrorsView
-from theme import BG, SURFACE, SURFACE_2, BORDER, TEXT, TEXT_DIM, ACCENT, GOOD, FONT, mix
+from theme import BG, SURFACE, SURFACE_2, BORDER, TEXT, TEXT_DIM, ACCENT, GOOD, BAD, FONT, mix
 
 CX, CY, R = 140, 140, 120   # центр и радиус кольца на холсте 280x280
 RING_WIDTH = 18
@@ -150,10 +150,15 @@ class App(ctk.CTk):
             return
         self.set_busy(True)
         self.canvas.itemconfigure(self.caption, text="Анализ...", fill=TEXT_DIM)
-        self.result.configure(text="")
+        self.result.configure(text="", text_color=GOOD)
 
         def worker():
-            score, stats, junk = self.measure()
+            try:
+                score, stats, junk = self.measure()
+            except Exception as exc:
+                msg = f"Не удалось выполнить анализ: {exc}"
+                self.after(0, lambda: self.show_error(msg))
+                return
             self.after(0, lambda: self.show_result(score, stats, junk))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -170,15 +175,20 @@ class App(ctk.CTk):
         if self.busy:
             return
         if not messagebox.askyesno("Подтверждение",
-                                   "Удалить временные файлы? Это действие нельзя отменить."):
+                                   "Удалить временные файлы старше суток? Это действие нельзя отменить."):
             return
         self.set_busy(True)
         self.canvas.itemconfigure(self.caption, text="Ускоряю...", fill=TEXT_DIM)
         before = self.target
 
         def worker():
-            _, freed = clean_temp(dry_run=False)
-            score, stats, junk = self.measure()
+            try:
+                _, freed = clean_temp(dry_run=False)
+                score, stats, junk = self.measure()
+            except Exception as exc:
+                msg = f"Не удалось выполнить очистку: {exc}"
+                self.after(0, lambda: self.show_error(msg))
+                return
             self.after(0, lambda: self.show_result(score, stats, junk,
                                                    before=before, freed=freed))
 
@@ -191,8 +201,15 @@ class App(ctk.CTk):
         self.tiles["junk"].configure(text=f"{junk / 1024 / 1024:.0f} МБ")
         if before is not None:
             self.result.configure(
-                text=f"Было {before} → стало {score}  ·  освобождено {freed / 1024 / 1024:.0f} МБ")
+                text=f"Было {before} → стало {score}  ·  освобождено {freed / 1024 / 1024:.0f} МБ",
+                text_color=GOOD)
         self.set_score(score)
+        self.set_busy(False)
+
+    def show_error(self, message: str):
+        label, color = describe(self.shown)
+        self.canvas.itemconfigure(self.caption, text=label, fill=color)
+        self.result.configure(text=message, text_color=BAD)
         self.set_busy(False)
 
     def set_busy(self, busy: bool):

@@ -2,18 +2,23 @@ import json
 import subprocess
 
 # Шаблон PowerShell-команды. Подставляются только числа, поэтому внедрить в неё чужой код нельзя.
+# Если событий нет, Get-WinEvent бросает NoMatchingEventsFound: это не ошибка, а пустой результат.
 PS_TEMPLATE = (
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-    "Get-WinEvent -FilterHashtable @{LogName='System','Application';Level=1,2;"
-    "StartTime=(Get-Date).AddDays(-__DAYS__)} -MaxEvents __LIMIT__ -ErrorAction SilentlyContinue | "
-    "Select-Object @{n='time';e={$_.TimeCreated.ToString('yyyy-MM-dd HH:mm')}},"
+    "try { $ev = Get-WinEvent -FilterHashtable @{LogName='System','Application';Level=1,2;"
+    "StartTime=(Get-Date).AddDays(-__DAYS__)} -MaxEvents __LIMIT__ -ErrorAction Stop } "
+    "catch { if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { exit 0 }; exit 1 };"
+    "$ev | Select-Object @{n='time';e={$_.TimeCreated.ToString('yyyy-MM-dd HH:mm')}},"
     "@{n='source';e={$_.ProviderName}},@{n='id';e={$_.Id}},"
     "@{n='level';e={$_.Level}},@{n='message';e={$_.Message}} | "
     "ConvertTo-Json -Compress"
 )
 
 
-def get_errors(days: int = 7, limit: int = 100) -> list[dict]:
+DEFAULT_DAYS = 7
+
+
+def get_errors(days: int = DEFAULT_DAYS, limit: int = 100) -> list[dict]:
     """Читает критические события и ошибки из журнала Windows."""
     script = PS_TEMPLATE.replace("__DAYS__", str(int(days))).replace("__LIMIT__", str(int(limit)))
     try:
