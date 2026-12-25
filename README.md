@@ -4,6 +4,8 @@ A Windows desktop app that shows the state of your PC, watches CPU and memory li
 
 Built with Python, CustomTkinter and psutil. The interface is in Russian.
 
+<img src="docs/screenshot.png" alt="PCBoost main screen: health score 93 out of 100, memory, disk and temporary file stats" width="320">
+
 ## Features
 
 - **Health score from 0 to 100**, based on memory use, free space on the system drive and the amount of temporary files.
